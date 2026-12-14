@@ -33,6 +33,7 @@ import {
   GENRE_CATEGORIES,
   TOP_COLOMBIAN_STATIONS,
 } from '../../services/radioService';
+import { normalizeRadioText } from '../../services/colombiaRadioData';
 import { promptBatteryOptimizationSettings } from '../../utils/batteryOptimization';
 import { COLORS, SPACING, RADIUS } from '../../theme/aguiiTheme';
 
@@ -401,7 +402,13 @@ const CategoryPageList = memo(function CategoryPageList({
 
 export default function RadioHomeScreen() {
   const { width: screenWidth } = useWindowDimensions();
-  const { currentTrack, isPlaying, togglePlayPause } = usePlayer();
+  const {
+    currentTrack,
+    isPlaying,
+    playbackError,
+    clearPlaybackError,
+    togglePlayPause,
+  } = usePlayer();
 
   const [allStations, setAllStations] = useState(TOP_COLOMBIAN_STATIONS);
   const [favoriteIds, setFavoriteIds] = useState([]);
@@ -414,6 +421,7 @@ export default function RadioHomeScreen() {
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [activeStationLoadingId, setActiveStationLoadingId] = useState(null);
+  const [localPlayError, setLocalPlayError] = useState(null);
 
   const pillListRef = useRef(null);
   const pagerRef = useRef(null);
@@ -524,16 +532,29 @@ export default function RadioHomeScreen() {
     setFavoriteIds(updated);
   }, []);
 
-  const handlePlayStation = useCallback(async station => {
-    try {
-      setActiveStationLoadingId(station.id);
-      await radioService.playStation(station);
-    } catch (err) {
-      console.log('Error reproduciendo emisora:', err);
-    } finally {
-      setActiveStationLoadingId(null);
-    }
-  }, []);
+  const handlePlayStation = useCallback(
+    async station => {
+      try {
+        setLocalPlayError(null);
+        clearPlaybackError();
+        setActiveStationLoadingId(station.id);
+        await radioService.playStation(station);
+      } catch (err) {
+        setLocalPlayError(
+          err?.message ||
+            `No se pudo reproducir ${station.name || 'la emisora'}.`
+        );
+      } finally {
+        setActiveStationLoadingId(null);
+      }
+    },
+    [clearPlaybackError]
+  );
+
+  const handleDismissError = useCallback(() => {
+    setLocalPlayError(null);
+    clearPlaybackError();
+  }, [clearPlaybackError]);
 
   const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
 
@@ -559,18 +580,14 @@ export default function RadioHomeScreen() {
     return map;
   }, [allStations, favoriteSet, selectedDepartment]);
 
-  // Búsqueda diferida O(n) sobre el índice precomputado `_searchText`
+  // Búsqueda diferida O(n) normalizando tildes sobre el índice precomputado `_searchText`
   const isSearching = searchQuery.trim().length > 0;
   const searchResults = useMemo(() => {
-    const cleanQuery = deferredQuery.trim().toLowerCase();
+    const cleanQuery = normalizeRadioText(deferredQuery);
     if (!cleanQuery) return [];
     return allStations.filter(s => {
       if (s._searchText) return s._searchText.includes(cleanQuery);
-      return (
-        (s.name && s.name.toLowerCase().includes(cleanQuery)) ||
-        (s.city && s.city.toLowerCase().includes(cleanQuery)) ||
-        (s.dial && s.dial.toLowerCase().includes(cleanQuery))
-      );
+      return normalizeRadioText(`${s.name} ${s.city} ${s.dial}`).includes(cleanQuery);
     });
   }, [deferredQuery, allStations]);
 
@@ -639,6 +656,7 @@ export default function RadioHomeScreen() {
   }, [viewMode]);
 
   const activeCategory = GENRE_CATEGORIES[highlightedIndex];
+  const activeError = localPlayError || playbackError;
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
@@ -736,6 +754,23 @@ export default function RadioHomeScreen() {
               <Text style={styles.nowTunedPlayIcon}>{isPlaying ? '⏸' : '▶'}</Text>
             </TouchableOpacity>
           </GlassCard>
+        </View>
+      )}
+
+      {/* Banner de error de reproducción descartable */}
+      {Boolean(activeError) && (
+        <View style={styles.errorBanner}>
+          <Text style={styles.errorBannerIcon}>⚠️</Text>
+          <Text style={styles.errorBannerText} numberOfLines={2}>
+            {activeError}
+          </Text>
+          <TouchableOpacity
+            onPress={handleDismissError}
+            style={styles.errorDismissBtn}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Text style={styles.errorDismissText}>✕</Text>
+          </TouchableOpacity>
         </View>
       )}
 
@@ -1062,6 +1097,37 @@ const styles = StyleSheet.create({
     fontSize: 18,
     color: '#FFFFFF',
     fontWeight: 'bold',
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: SPACING.md,
+    marginBottom: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 9,
+    borderRadius: RADIUS.md,
+    backgroundColor: 'rgba(255, 94, 87, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 94, 87, 0.55)',
+  },
+  errorBannerIcon: {
+    fontSize: 14,
+    marginRight: 8,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontSize: 12,
+    color: '#FFD7D4',
+    fontWeight: '600',
+  },
+  errorDismissBtn: {
+    marginLeft: 8,
+    padding: 4,
+  },
+  errorDismissText: {
+    fontSize: 14,
+    color: '#FFD7D4',
+    fontWeight: '700',
   },
   genreListWrapper: {
     paddingBottom: SPACING.sm,

@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth, DEV_BYPASS_AUTH } from '../context/AuthContext';
 import { usePlayer } from '../context/PlayerContext';
+import { RADIO_ONLY_MODE } from '../config/env';
 import AppBackground from '../components/AppBackground';
 import MiniPlayer from '../components/MiniPlayer';
 import LoginScreen from './auth/LoginScreen';
@@ -124,10 +125,18 @@ function CustomTabBar({ state, descriptors, navigation }) {
   );
   const showMiniPlayer = !(activeTabName === 'Radio' && isRadioPlaying);
 
+  const isCompactTabBar = state.routes.length <= 3;
+
   return (
     <View style={styles.tabBarWrapper}>
       {showMiniPlayer && <MiniPlayer />}
-      <View style={[styles.tabBarContainer, dynamicPadding]}>
+      <View
+        style={[
+          styles.tabBarContainer,
+          isCompactTabBar && styles.tabBarContainerCompact,
+          dynamicPadding,
+        ]}
+      >
         {state.routes.map((route, index) => {
           const { options } = descriptors[route.key];
           const label =
@@ -161,7 +170,7 @@ function CustomTabBar({ state, descriptors, navigation }) {
                 accessibilityLabel={options.tabBarAccessibilityLabel}
                 testID={options.tabBarTestID}
                 onPress={onPress}
-                style={styles.activeTabPill}
+                style={[styles.activeTabPill, isCompactTabBar && styles.compactTabItem]}
                 activeOpacity={0.85}
               >
                 <Text style={styles.activeTabIcon}>{icon}</Text>
@@ -180,7 +189,7 @@ function CustomTabBar({ state, descriptors, navigation }) {
               accessibilityLabel={options.tabBarAccessibilityLabel}
               testID={options.tabBarTestID}
               onPress={onPress}
-              style={styles.inactiveTab}
+              style={[styles.inactiveTab, isCompactTabBar && styles.compactTabItem]}
               activeOpacity={0.7}
             >
               <Text style={styles.inactiveTabIcon}>{icon}</Text>
@@ -198,6 +207,22 @@ function CustomTabBar({ state, descriptors, navigation }) {
 const renderCustomTabBar = props => <CustomTabBar {...props} />;
 
 function MainTabs() {
+  if (RADIO_ONLY_MODE) {
+    return (
+      <Tab.Navigator
+        initialRouteName="Radio"
+        tabBar={renderCustomTabBar}
+        sceneContainerStyle={styles.transparentScene}
+        screenOptions={{
+          headerShown: false,
+        }}
+      >
+        <Tab.Screen name="Radio" component={RadioStack} />
+        <Tab.Screen name="Ajustes" component={SettingsStack} />
+      </Tab.Navigator>
+    );
+  }
+
   return (
     <Tab.Navigator
       tabBar={renderCustomTabBar}
@@ -223,7 +248,7 @@ function MainTabs() {
 export default function Navigation() {
   const { session, loading } = useAuth();
 
-  if (loading && !DEV_BYPASS_AUTH) {
+  if (loading && !DEV_BYPASS_AUTH && !RADIO_ONLY_MODE) {
     return (
       <View style={styles.loadingContainer}>
         <AppBackground />
@@ -239,7 +264,7 @@ export default function Navigation() {
     );
   }
 
-  const isAuthenticated = session || DEV_BYPASS_AUTH;
+  const isAuthenticated = session || DEV_BYPASS_AUTH || RADIO_ONLY_MODE;
 
   return (
     <View style={styles.rootContainer}>
@@ -307,6 +332,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingTop: 6,
     paddingHorizontal: 4,
+  },
+  tabBarContainerCompact: {
+    justifyContent: 'space-evenly',
+  },
+  compactTabItem: {
+    maxWidth: 130,
   },
   defaultTabBarBottom: {
     paddingBottom: 6,

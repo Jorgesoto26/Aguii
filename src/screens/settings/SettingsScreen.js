@@ -17,6 +17,7 @@ import { useAuth } from '../../context/AuthContext';
 import { driveService } from '../../services/driveService';
 import { googleAuthService } from '../../services/googleAuthService';
 import { promptBatteryOptimizationSettings } from '../../utils/batteryOptimization';
+import { RADIO_ONLY_MODE } from '../../config/env';
 import { COLORS, SPACING, RADIUS, FONTS } from '../../theme/aguiiTheme';
 
 export default function SettingsScreen({ navigation }) {
@@ -70,49 +71,69 @@ export default function SettingsScreen({ navigation }) {
           <Text style={styles.title}>Ajustes</Text>
         </View>
 
-        {/* Tarjeta de Perfil con borde iridiscente */}
-        <GlassCard style={styles.card}>
-          <View style={styles.profileRow}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{initialLetter}</Text>
-            </View>
-            <View style={styles.profileDetails}>
-              <Text style={styles.profileName}>
-                {profile?.display_name || 'Usuario'}
-              </Text>
-              <Text style={styles.profileEmail}>
-                {user?.email || 'desarrollo@aguii.app'}
-              </Text>
-            </View>
-          </View>
-        </GlassCard>
+        {/* Tarjeta de Perfil y Google Drive (ocultos en modo Radio Pública sin cuenta) */}
+        {!RADIO_ONLY_MODE && (
+          <>
+            <GlassCard style={styles.card}>
+              <View style={styles.profileRow}>
+                <View style={styles.avatar}>
+                  <Text style={styles.avatarText}>{initialLetter}</Text>
+                </View>
+                <View style={styles.profileDetails}>
+                  <Text style={styles.profileName}>
+                    {profile?.display_name || 'Usuario'}
+                  </Text>
+                  <Text style={styles.profileEmail}>
+                    {user?.email || 'desarrollo@aguii.app'}
+                  </Text>
+                </View>
+              </View>
+            </GlassCard>
 
-        {/* Sección: Google Drive & Almacenamiento */}
-        <Text style={styles.sectionHeader}>ALMACENAMIENTO MULTIMEDIA</Text>
-        <GlassCard style={styles.card}>
-          <View style={styles.driveRow}>
-            <View style={styles.driveIconBox}>
-              <Text style={styles.driveIcon}>▲</Text>
-            </View>
-            <View style={styles.driveDetails}>
-              <Text style={styles.driveTitle}>Google Drive</Text>
-              <Text style={styles.driveStatus}>
-                {googleUser
-                  ? `Conectado como ${googleUser.email || googleUser.emailAddress}`
-                  : hasDriveToken
-                    ? 'Conectado • Sincronización activa'
-                    : 'Pendiente de vincular'}
-              </Text>
-            </View>
-          </View>
-          <TouchableOpacity
-            style={styles.connectButton}
-            onPress={() => navigation.navigate('DriveSync')}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.connectButtonText}>Gestionar conexión con Google Drive</Text>
-          </TouchableOpacity>
-        </GlassCard>
+            <Text style={styles.sectionHeader}>ALMACENAMIENTO MULTIMEDIA</Text>
+            <GlassCard style={styles.card}>
+              <View style={styles.driveRow}>
+                <View style={styles.driveIconBox}>
+                  <Text style={styles.driveIcon}>▲</Text>
+                </View>
+                <View style={styles.driveDetails}>
+                  <Text style={styles.driveTitle}>Google Drive</Text>
+                  <Text style={styles.driveStatus}>
+                    {googleUser
+                      ? `Conectado como ${googleUser.email || googleUser.emailAddress}`
+                      : hasDriveToken
+                        ? 'Conectado • Sincronización activa'
+                        : 'Pendiente de vincular'}
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                style={styles.connectButton}
+                onPress={() => navigation.navigate('DriveSync')}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.connectButtonText}>Gestionar conexión con Google Drive</Text>
+              </TouchableOpacity>
+            </GlassCard>
+          </>
+        )}
+
+        {RADIO_ONLY_MODE && (
+          <>
+            <Text style={styles.sectionHeader}>RADIO COLOMBIA</Text>
+            <GlassCard style={styles.card}>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Acceso</Text>
+                <Text style={styles.infoValue}>Libre • Sin cuenta</Text>
+              </View>
+              <View style={styles.divider} />
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Favoritas</Text>
+                <Text style={styles.infoValue}>Guardadas en el dispositivo</Text>
+              </View>
+            </GlassCard>
+          </>
+        )}
 
         {/* Sección: Reproducción en Segundo Plano */}
         <Text style={styles.sectionHeader}>REPRODUCCIÓN Y BATERÍA</Text>
@@ -137,40 +158,43 @@ export default function SettingsScreen({ navigation }) {
           </TouchableOpacity>
         </GlassCard>
 
-        {/* Sección: Información de la Biblioteca */}
-        <Text style={styles.sectionHeader}>BIBLIOTECA ACTIVA</Text>
-        <GlassCard style={styles.card}>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Nombre</Text>
-            <Text style={styles.infoValue}>{library?.name || 'Mi Biblioteca'}</Text>
-          </View>
-          <View style={styles.divider} />
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Rol</Text>
-            <Text style={styles.infoValue}>
-              {library?.role?.toUpperCase() || 'PROPIETARIO'}
-            </Text>
-          </View>
-          <View style={styles.divider} />
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>ID de Catálogo</Text>
-            <Text style={styles.infoValue} numberOfLines={1} ellipsizeMode="middle">
-              {library?.library_id || 'Auto-generado'}
-            </Text>
-          </View>
-        </GlassCard>
+        {/* Sección: Información de la Biblioteca y Cerrar Sesión (ocultos en modo Radio Pública) */}
+        {!RADIO_ONLY_MODE && (
+          <>
+            <Text style={styles.sectionHeader}>BIBLIOTECA ACTIVA</Text>
+            <GlassCard style={styles.card}>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Nombre</Text>
+                <Text style={styles.infoValue}>{library?.name || 'Mi Biblioteca'}</Text>
+              </View>
+              <View style={styles.divider} />
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Rol</Text>
+                <Text style={styles.infoValue}>
+                  {library?.role?.toUpperCase() || 'PROPIETARIO'}
+                </Text>
+              </View>
+              <View style={styles.divider} />
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>ID de Catálogo</Text>
+                <Text style={styles.infoValue} numberOfLines={1} ellipsizeMode="middle">
+                  {library?.library_id || 'Auto-generado'}
+                </Text>
+              </View>
+            </GlassCard>
 
-        {/* Botón de Cerrar Sesión */}
-        <TouchableOpacity
-          style={styles.logoutButton}
-          onPress={handleSignOut}
-          disabled={loggingOut}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.logoutButtonText}>
-            {loggingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
-          </Text>
-        </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.logoutButton}
+              onPress={handleSignOut}
+              disabled={loggingOut}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.logoutButtonText}>
+                {loggingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
+              </Text>
+            </TouchableOpacity>
+          </>
+        )}
 
         {/* Pie de página con versión Zenda */}
         <Text style={styles.versionText}>Agüií v0.0.1 – Homenaje a Avril</Text>

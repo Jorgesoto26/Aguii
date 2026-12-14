@@ -17,6 +17,9 @@ export const ENV = {
 
   // Nombre de la base de datos local SQLite (Offline-First Zenda)
   SQLITE_DB_NAME: 'Aguii.db',
+
+  // Modo Radio Pública (oculta temporalmente Drive, bibliotecas personales y login para Play Store)
+  RADIO_ONLY_MODE: true,
 };
 
 export const {
@@ -26,6 +29,7 @@ export const {
   GOOGLE_ANDROID_CLIENT_ID,
   GOOGLE_IOS_CLIENT_ID,
   SQLITE_DB_NAME,
+  RADIO_ONLY_MODE,
 } = ENV;
 
 export default ENV;

@@ -20,16 +20,22 @@ import TrackPlayer, {
   useTrackPlayerEvents,
 } from 'react-native-track-player';
 import { playerService } from '../services/playerService';
-import { radioService } from '../services/radioService';
+import {
+  radioService,
+  markStreamFailed,
+  clearStreamFailed,
+} from '../services/radioService';
 import { eventBus, EVENTS } from '../utils/eventBus';
 
 const PlayerContext = createContext({
   currentTrack: null,
   playbackState: null,
   isPlaying: false,
+  playbackError: null,
   isShuffle: false,
   repeatMode: RepeatMode.Off,
   isFullPlayerVisible: false,
+  clearPlaybackError: () => {},
   openFullPlayer: () => {},
   closeFullPlayer: () => {},
   playTrack: async () => {},
@@ -72,10 +78,17 @@ export const PlayerProvider = ({ children }) => {
   const activeTrackFromHook = useActiveTrack();
 
   const [activeTrack, setActiveTrack] = useState(null);
+  const [playbackError, setPlaybackError] = useState(null);
   const [isShuffle, setIsShuffle] = useState(false);
   const [repeatMode, setRepeatMode] = useState(RepeatMode.Off);
   const [isFullPlayerVisible, setIsFullPlayerVisible] = useState(false);
   const lastIcyTitleRef = useRef('');
+  const activeTrackRef = useRef(null);
+  const isFailingOverRef = useRef(false);
+
+  useEffect(() => {
+    activeTrackRef.current = activeTrack;
+  }, [activeTrack]);
 
   // Determinar si está reproduciendo según el estado de TrackPlayer v4
   const stateVal =
@@ -84,6 +97,16 @@ export const PlayerProvider = ({ children }) => {
       : playbackStateObj;
   const isPlaying = stateVal === State.Playing;
 
+  useEffect(() => {
+    if (isPlaying) {
+      setPlaybackError(null);
+    }
+  }, [isPlaying]);
+
+  const clearPlaybackError = useCallback(() => {
+    setPlaybackError(null);
+  }, []);
+
   // Inicializar el reproductor al montar
   useEffect(() => {
     playerService.setupPlayer();
@@ -91,7 +114,9 @@ export const PlayerProvider = ({ children }) => {
     // Escuchar eventos reactivos de cambio de pista desde eventBus
     const unsubTrack = eventBus.on(EVENTS.TRACK_CHANGED, data => {
       if (data?.track) {
+        activeTrackRef.current = data.track;
         setActiveTrack(data.track);
+        setPlaybackError(null);
       }
     });
 
@@ -104,15 +129,99 @@ export const PlayerProvider = ({ children }) => {
   useEffect(() => {
     if (activeTrackFromHook) {
       lastIcyTitleRef.current = '';
-      setActiveTrack(activeTrackFromHook);
+      setActiveTrack(prev => {
+        const merged =
+          prev && String(prev.id) === String(activeTrackFromHook.id)
+            ? {
+                ...prev,
+                ...activeTrackFromHook,
+                fallbackStreams:
+                  activeTrackFromHook.fallbackStreams ?? prev.fallbackStreams,
+                activeSourceUrl:
+                  activeTrackFromHook.activeSourceUrl ?? prev.activeSourceUrl,
+                isLive: activeTrackFromHook.isLive ?? prev.isLive,
+                rawItem: activeTrackFromHook.rawItem ?? prev.rawItem,
+              }
+            : activeTrackFromHook;
+        activeTrackRef.current = merged;
+        return merged;
+      });
+      setPlaybackError(null);
     }
   }, [activeTrackFromHook]);
 
-  // Escuchar metadatos ICY en vivo (título de canción, artista y portada enviada por la emisora)
+  // Escuchar metadatos ICY en vivo y errores de reproducción (con failover automático)
   useTrackPlayerEvents(
-    [Event.MetadataCommonReceived, Event.PlaybackMetadataReceived],
+    [
+      Event.MetadataCommonReceived,
+      Event.PlaybackMetadataReceived,
+      Event.PlaybackError,
+    ],
     async event => {
-      const current = activeTrack;
+      if (event?.type === Event.PlaybackError) {
+        const current = activeTrackRef.current;
+        const isRadio = Boolean(
+          current &&
+            (current.isLive ||
+              current.rawItem?.isRadio ||
+              String(current.id || '').startsWith('radio_'))
+        );
+
+        if (!isRadio) {
+          setPlaybackError('No se pudo reproducir el audio seleccionado.');
+          return;
+        }
+
+        if (isFailingOverRef.current) return;
+        isFailingOverRef.current = true;
+
+        try {
+          const failedUrl = current.activeSourceUrl || current.url;
+          markStreamFailed(failedUrl);
+
+          const fallbacks = Array.isArray(current.fallbackStreams)
+            ? current.fallbackStreams
+            : [];
+
+          let recovered = false;
+          for (let i = 0; i < fallbacks.length; i++) {
+            const candidate = fallbacks[i];
+            try {
+              const resolved = await radioService.resolvePlayableStream(candidate);
+              clearStreamFailed(candidate);
+
+              const nextTrack = {
+                ...current,
+                url: resolved.url,
+                type: resolved.type,
+                userAgent: resolved.userAgent,
+                activeSourceUrl: candidate,
+                fallbackStreams: fallbacks.slice(i + 1),
+              };
+
+              activeTrackRef.current = nextTrack;
+              setActiveTrack(nextTrack);
+              setPlaybackError(null);
+              await playerService.playTrack(nextTrack, [nextTrack]);
+              recovered = true;
+              break;
+            } catch {
+              markStreamFailed(candidate);
+            }
+          }
+
+          if (!recovered) {
+            setPlaybackError(
+              `No se pudo conectar con ${current.rawItem?.name || current.title || 'esta emisora'}.`
+            );
+          }
+        } finally {
+          isFailingOverRef.current = false;
+        }
+        return;
+      }
+
+      const current = activeTrackRef.current;
       if (!current) return;
 
       const isRadio =
@@ -246,9 +355,11 @@ export const PlayerProvider = ({ children }) => {
       currentTrack: activeTrack,
       playbackState: stateVal,
       isPlaying,
+      playbackError,
       isShuffle,
       repeatMode,
       isFullPlayerVisible,
+      clearPlaybackError,
       openFullPlayer,
       closeFullPlayer,
       playTrack,
@@ -264,9 +375,11 @@ export const PlayerProvider = ({ children }) => {
       activeTrack,
       stateVal,
       isPlaying,
+      playbackError,
       isShuffle,
       repeatMode,
       isFullPlayerVisible,
+      clearPlaybackError,
       openFullPlayer,
       closeFullPlayer,
       playTrack,

@@ -95,6 +95,13 @@ export const playerService = {
     return {
       id: String(track.id || Date.now()),
       url: streamUrl,
+      type: track.type,
+      userAgent: track.userAgent,
+      isLive: Boolean(track.isLive),
+      fallbackStreams: Array.isArray(track.fallbackStreams)
+        ? track.fallbackStreams
+        : undefined,
+      activeSourceUrl: track.activeSourceUrl || streamUrl,
       title: track.title || track.trackTitle || 'Pista sin título',
       artist: track.artist_name || track.artistName || track.artist || 'Artista desconocido',
       album: track.album_title || track.albumTitle || track.album || 'Álbum',
@@ -102,7 +109,7 @@ export const playerService = {
       duration: track.duration_ms ? Math.round(track.duration_ms / 1000) : 0,
       headers,
       // Metadata adicional preservada
-      rawItem: track,
+      rawItem: track.rawItem || track,
     };
   },
 
@@ -270,7 +277,7 @@ export const playerService = {
    * Registra el evento de reproducción localmente y en Supabase (Zenda)
    */
   async recordPlaybackSession(track) {
-    if (!track?.id) return;
+    if (!track?.id || track.isLive || track.rawItem?.isRadio) return;
 
     // 1. Incrementar contador local en SQLite
     try {
